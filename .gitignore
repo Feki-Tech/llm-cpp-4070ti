@@ -1,0 +1,7 @@
+build/
+models/
+*.gguf
+.vs/
+.vscode/
+.idea/
+cmake-build-*/

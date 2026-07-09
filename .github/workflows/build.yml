@@ -1,0 +1,22 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  cpu-build:
+    # CI runners have no NVIDIA GPU, so build with CUDA off to validate the code
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DLLM_CUDA=OFF -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        # capped parallelism: unbounded -j OOM-kills the 16 GB runner on ggml
+        run: cmake --build build --config Release --parallel 4
