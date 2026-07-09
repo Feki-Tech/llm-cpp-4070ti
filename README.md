@@ -53,6 +53,9 @@ llm-chat -m model.gguf [options]
   -ngl N      layers to offload to the GPU    (default: 99 = all)
   -t   F      sampling temperature            (default: 0.8)
   -sys TEXT   system prompt                   (default: none)
+  -fa  MODE   flash attention: auto|on|off    (default: auto)
+  -kvq        quantize KV cache to q8_0 (halves KV VRAM, forces -fa on)
+  --bench     run a speed benchmark and exit
 ```
 
 Example with a system prompt and larger context:
@@ -63,14 +66,20 @@ llm-chat.exe -m models\Qwen3-14B-Q4_K_M.gguf -c 16384 -sys "You are a concise co
 
 Exit with an empty line. Each reply ends with `[N tokens in Xs — Y tok/s]`.
 
+Measure raw speed on your hardware:
+
+```powershell
+llm-chat.exe -m models\Qwen3-14B-Q4_K_M.gguf --bench
+```
+
 ## Tuning for 16 GB VRAM
 
 | Goal | What to do |
 |---|---|
 | Max quality | Qwen3-14B `Q5_K_M` (~10.5 GB), keep `-c 8192` |
-| Max context | `-c 16384` fits with Q4_K_M; lower quant if OOM |
+| Max context | `-c 16384 -kvq` (q8_0 KV cache halves KV VRAM at ~no quality cost) |
 | Max speed | Use `qwen3-8b` (`.\scripts\download-model.ps1 -Model qwen3-8b`) |
-| Out of memory? | Reduce `-c`, or drop a few layers to CPU: `-ngl 35` |
+| Out of memory? | Add `-kvq`, reduce `-c`, or drop layers to CPU: `-ngl 35` |
 
 Watch VRAM live with `nvidia-smi -l 1`.
 

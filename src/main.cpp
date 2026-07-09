@@ -25,7 +25,10 @@ void print_usage(const char * prog) {
     printf("  -c   N      context size in tokens          (default: 8192)\n");
     printf("  -ngl N      layers to offload to the GPU    (default: 99 = all)\n");
     printf("  -t   F      sampling temperature            (default: 0.8)\n");
-    printf("  -sys TEXT   system prompt                   (default: none)\n\n");
+    printf("  -sys TEXT   system prompt                   (default: none)\n");
+    printf("  -fa  MODE   flash attention: auto|on|off    (default: auto)\n");
+    printf("  -kvq        quantize KV cache to q8_0 (halves KV VRAM, forces -fa on)\n");
+    printf("  --bench     run a speed benchmark and exit\n\n");
 }
 
 void enable_vt_mode() {
@@ -42,9 +45,12 @@ void enable_vt_mode() {
 struct Options {
     std::string model_path;
     std::string system_prompt;
+    std::string flash_attn = "auto";
     int   n_ctx = 8192;
     int   n_gpu_layers = 99;
     float temperature = 0.8f;
+    bool  kv_q8 = false;
+    bool  bench = false;
 };
 
 bool parse_args(int argc, char ** argv, Options & opt) {
@@ -61,6 +67,15 @@ bool parse_args(int argc, char ** argv, Options & opt) {
                 opt.temperature = std::stof(argv[++i]);
             } else if (arg == "-sys" && i + 1 < argc) {
                 opt.system_prompt = argv[++i];
+            } else if (arg == "-fa" && i + 1 < argc) {
+                opt.flash_attn = argv[++i];
+                if (opt.flash_attn != "auto" && opt.flash_attn != "on" && opt.flash_attn != "off") {
+                    return false;
+                }
+            } else if (arg == "-kvq") {
+                opt.kv_q8 = true;
+            } else if (arg == "--bench") {
+                opt.bench = true;
             } else {
                 return false;
             }
@@ -108,6 +123,16 @@ int main(int argc, char ** argv) {
     llama_context_params ctx_params = llama_context_default_params();
     ctx_params.n_ctx   = opt.n_ctx;
     ctx_params.n_batch = opt.n_ctx;
+
+    ctx_params.flash_attn_type = opt.flash_attn == "on"  ? LLAMA_FLASH_ATTN_TYPE_ENABLED
+                               : opt.flash_attn == "off" ? LLAMA_FLASH_ATTN_TYPE_DISABLED
+                                                         : LLAMA_FLASH_ATTN_TYPE_AUTO;
+    if (opt.kv_q8) {
+        // quantized V cache requires flash attention
+        ctx_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+        ctx_params.type_k = GGML_TYPE_Q8_0;
+        ctx_params.type_v = GGML_TYPE_Q8_0;
+    }
 
     llama_context * ctx = llama_init_from_model(model, ctx_params);
     if (!ctx) {
@@ -179,6 +204,44 @@ int main(int argc, char ** argv) {
 
         return response;
     };
+
+    if (opt.bench) {
+        // prompt-processing benchmark: decode a ~1K-token synthetic prompt in one batch
+        std::string bench_text;
+        for (int i = 0; i < 64; i++) {
+            bench_text += "The quick brown fox jumps over the lazy dog while the curious cat watches from the warm windowsill. ";
+        }
+        const int n_pp = -llama_tokenize(vocab, bench_text.c_str(), bench_text.size(), NULL, 0, true, true);
+        std::vector<llama_token> pp_tokens(n_pp);
+        llama_tokenize(vocab, bench_text.c_str(), bench_text.size(), pp_tokens.data(), pp_tokens.size(), true, true);
+
+        auto t0 = std::chrono::steady_clock::now();
+        if (llama_decode(ctx, llama_batch_get_one(pp_tokens.data(), pp_tokens.size())) != 0) {
+            GGML_ABORT("bench: prompt decode failed\n");
+        }
+        auto t1 = std::chrono::steady_clock::now();
+
+        // text-generation benchmark: sample 128 tokens
+        const int n_tg = 128;
+        llama_token tok = llama_sampler_sample(smpl, ctx, -1);
+        for (int i = 0; i < n_tg; i++) {
+            if (llama_decode(ctx, llama_batch_get_one(&tok, 1)) != 0) {
+                GGML_ABORT("bench: decode failed\n");
+            }
+            tok = llama_sampler_sample(smpl, ctx, -1);
+        }
+        auto t2 = std::chrono::steady_clock::now();
+
+        const double pp_s = std::chrono::duration<double>(t1 - t0).count();
+        const double tg_s = std::chrono::duration<double>(t2 - t1).count();
+        printf("prompt processing: %5d tokens in %6.2fs -> %8.1f tok/s\n", n_pp, pp_s, n_pp / pp_s);
+        printf("text generation:   %5d tokens in %6.2fs -> %8.1f tok/s\n", n_tg, tg_s, n_tg / tg_s);
+
+        llama_sampler_free(smpl);
+        llama_free(ctx);
+        llama_model_free(model);
+        return 0;
+    }
 
     printf("ready. type a message (empty line to quit)\n\n");
 
