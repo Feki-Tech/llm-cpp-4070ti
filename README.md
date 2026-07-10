@@ -43,6 +43,25 @@ Qwen3-14B is the sweet spot for 16 GB: excellent reasoning, coding and multiling
 
 The first build compiles llama.cpp's CUDA kernels — expect 10–20 minutes. Subsequent builds are fast.
 
+### Docker (Linux or Windows + WSL2)
+
+Requires Docker with GPU support (Linux: [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html); Windows: Docker Desktop with the WSL2 backend — GPU passthrough is built in with a current NVIDIA driver).
+
+```bash
+docker compose run --rm download     # fetch Qwen3-14B Q4_K_M into ./models (~9 GB)
+docker compose build                 # multi-stage CUDA build (~15-30 min first time)
+docker compose run --rm llm-chat     # interactive chat, fully GPU-offloaded
+```
+
+Pass any CLI options after the service name (they replace the default `-m`):
+
+```bash
+docker compose run --rm llm-chat -m /models/Qwen3-14B-Q4_K_M.gguf --bench
+docker compose run --rm llm-chat -m /models/Qwen3-14B-Q4_K_M.gguf -c 16384 -kvq
+```
+
+The image targets Ada (`sm_89`) by default; for another GPU generation build with e.g. `docker compose build --build-arg CUDA_ARCHS=86`. Backends are loaded dynamically, so the same image also runs CPU-only (no `--gpus` flag) — handy for testing on machines without GPU passthrough.
+
 ## Usage
 
 ```
@@ -89,6 +108,8 @@ Watch VRAM live with `nvidia-smi -l 1`.
 CMakeLists.txt          # FetchContent-pins llama.cpp b9940, CUDA on by default
 src/main.cpp            # the chat CLI (~250 lines, llama.cpp C API)
 scripts/                # build + model download (PowerShell & bash)
+Dockerfile              # multi-stage CUDA image (devel -> runtime, sm_89)
+docker-compose.yml      # GPU-enabled chat + model download services
 .github/workflows/      # CPU-only CI build (Windows + Linux)
 ```
 

@@ -1,0 +1,28 @@
+services:
+  llm-chat:
+    build: .
+    image: llm-cpp-4070ti:latest
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # one-shot helper: docker compose run --rm download
+  download:
+    image: curlimages/curl:8.14.1
+    profiles: [tools]
+    volumes:
+      - ./models:/models
+    command:
+      [
+        "-L", "--fail", "--progress-bar", "-C", "-",
+        "-o", "/models/Qwen3-14B-Q4_K_M.gguf",
+        "https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/main/Qwen3-14B-Q4_K_M.gguf"
+      ]
