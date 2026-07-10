@@ -87,6 +87,8 @@ llm-chat -m model.gguf [options]
   -t   F      sampling temperature            (default: 0.8)
   -sys TEXT   system prompt                   (default: none)
   -n   N      max tokens per reply            (default: -1 = unlimited)
+  -md  PATH   draft model for speculative decoding (same tokenizer family)
+  -nd  N      draft tokens per verification step   (default: 8)
   -fa  MODE   flash attention: auto|on|off    (default: auto)
   -kvq        quantize KV cache to q8_0 (halves KV VRAM, forces -fa on)
   --bench     run a speed benchmark and exit
@@ -105,6 +107,17 @@ Measure raw speed on your hardware:
 ```powershell
 llm-chat.exe -m models\Qwen3-14B-Q4_K_M.gguf --bench
 ```
+
+## Speculative decoding (turbo mode)
+
+Pair Qwen3-14B with a tiny Qwen3-0.6B draft model: the draft proposes tokens, the 14B verifies them in a single batch. Every emitted token is still sampled from the 14B, so **output quality is unchanged** — but generation gets up to ~1.5–2x faster (best on code and structured text). Both models fit comfortably in 16 GB (~12 GB total).
+
+```powershell
+.\scripts\download-model.ps1 -Model qwen3-0.6b     # ~640 MB draft model
+llm-chat.exe -m models\Qwen3-14B-Q4_K_M.gguf -md models\Qwen3-0.6B-Q8_0.gguf
+```
+
+The stats line shows the draft acceptance rate: `[... tok/s, draft acceptance 71%]`. Tune `-nd` (draft length): higher helps when acceptance is high, hurts when it's low.
 
 ## Tuning for 16 GB VRAM
 

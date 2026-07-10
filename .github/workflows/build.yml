@@ -31,3 +31,11 @@ jobs:
       - name: Smoke test (Windows)
         if: runner.os == 'Windows'
         run: '"Say hi in three words." | .\build\bin\Release\llm-chat.exe -m tiny.gguf -c 512 -ngl 0 -n 32'
+
+      - name: Speculative decoding smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: echo "Say hi in three words." | ./build/bin/llm-chat -m tiny.gguf -md tiny.gguf -nd 4 -c 512 -ngl 0 -n 32
+
+      - name: Speculative decoding smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: '"Say hi in three words." | .\build\bin\Release\llm-chat.exe -m tiny.gguf -md tiny.gguf -nd 4 -c 512 -ngl 0 -n 32'
