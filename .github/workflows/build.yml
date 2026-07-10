@@ -20,3 +20,14 @@ jobs:
       - name: Build
         # capped parallelism: unbounded -j OOM-kills the 16 GB runner on ggml
         run: cmake --build build --config Release --parallel 4
+
+      - name: Download smoke-test model (SmolLM2-135M, ~145 MB)
+        run: curl -L --fail -o tiny.gguf https://huggingface.co/unsloth/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q8_0.gguf
+
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: echo "Say hi in three words." | ./build/bin/llm-chat -m tiny.gguf -c 512 -ngl 0 -n 32
+
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: '"Say hi in three words." | .\build\bin\Release\llm-chat.exe -m tiny.gguf -c 512 -ngl 0 -n 32'

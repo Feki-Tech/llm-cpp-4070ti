@@ -1,5 +1,8 @@
 # llm-cpp-4070ti
 
+[![build](https://github.com/Feki-Tech/llm-cpp-4070ti/actions/workflows/build.yml/badge.svg)](https://github.com/Feki-Tech/llm-cpp-4070ti/actions/workflows/build.yml)
+[![docker](https://github.com/Feki-Tech/llm-cpp-4070ti/actions/workflows/docker.yml/badge.svg)](https://github.com/Feki-Tech/llm-cpp-4070ti/actions/workflows/docker.yml)
+
 Run a state-of-the-art local LLM **in pure C++** on an **NVIDIA RTX 4070 Ti SUPER (16 GB VRAM)** — fully GPU-offloaded, no Python required.
 
 A minimal, CUDA-accelerated chat CLI built directly on the [llama.cpp](https://github.com/ggml-org/llama.cpp) C API (pinned release `b9940`, fetched automatically by CMake). Streams tokens live and prints tokens/sec after every reply.
@@ -47,6 +50,17 @@ The first build compiles llama.cpp's CUDA kernels — expect 10–20 minutes. Su
 
 Requires Docker with GPU support (Linux: [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html); Windows: Docker Desktop with the WSL2 backend — GPU passthrough is built in with a current NVIDIA driver).
 
+Use the prebuilt image from GHCR (published by CI):
+
+```bash
+mkdir -p models
+curl -L --fail -o models/Qwen3-14B-Q4_K_M.gguf \
+  https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/main/Qwen3-14B-Q4_K_M.gguf
+docker run --rm -it --gpus all -v ./models:/models ghcr.io/feki-tech/llm-cpp-4070ti:latest
+```
+
+Or build locally with compose:
+
 ```bash
 docker compose run --rm download     # fetch Qwen3-14B Q4_K_M into ./models (~9 GB)
 docker compose build                 # multi-stage CUDA build (~15-30 min first time)
@@ -72,6 +86,7 @@ llm-chat -m model.gguf [options]
   -ngl N      layers to offload to the GPU    (default: 99 = all)
   -t   F      sampling temperature            (default: 0.8)
   -sys TEXT   system prompt                   (default: none)
+  -n   N      max tokens per reply            (default: -1 = unlimited)
   -fa  MODE   flash attention: auto|on|off    (default: auto)
   -kvq        quantize KV cache to q8_0 (halves KV VRAM, forces -fa on)
   --bench     run a speed benchmark and exit

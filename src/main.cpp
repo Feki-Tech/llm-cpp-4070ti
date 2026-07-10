@@ -26,6 +26,7 @@ void print_usage(const char * prog) {
     printf("  -ngl N      layers to offload to the GPU    (default: 99 = all)\n");
     printf("  -t   F      sampling temperature            (default: 0.8)\n");
     printf("  -sys TEXT   system prompt                   (default: none)\n");
+    printf("  -n   N      max tokens per reply            (default: -1 = unlimited)\n");
     printf("  -fa  MODE   flash attention: auto|on|off    (default: auto)\n");
     printf("  -kvq        quantize KV cache to q8_0 (halves KV VRAM, forces -fa on)\n");
     printf("  --bench     run a speed benchmark and exit\n\n");
@@ -48,6 +49,7 @@ struct Options {
     std::string flash_attn = "auto";
     int   n_ctx = 8192;
     int   n_gpu_layers = 99;
+    int   n_predict = -1;
     float temperature = 0.8f;
     bool  kv_q8 = false;
     bool  bench = false;
@@ -67,6 +69,8 @@ bool parse_args(int argc, char ** argv, Options & opt) {
                 opt.temperature = std::stof(argv[++i]);
             } else if (arg == "-sys" && i + 1 < argc) {
                 opt.system_prompt = argv[++i];
+            } else if (arg == "-n" && i + 1 < argc) {
+                opt.n_predict = std::stoi(argv[++i]);
             } else if (arg == "-fa" && i + 1 < argc) {
                 opt.flash_attn = argv[++i];
                 if (opt.flash_attn != "auto" && opt.flash_attn != "on" && opt.flash_attn != "off") {
@@ -192,6 +196,10 @@ int main(int argc, char ** argv) {
             fflush(stdout);
             response += piece;
             n_generated++;
+
+            if (opt.n_predict > 0 && n_generated >= opt.n_predict) {
+                break;
+            }
 
             batch = llama_batch_get_one(&new_token_id, 1);
         }
